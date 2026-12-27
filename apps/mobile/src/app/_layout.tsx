@@ -76,15 +76,10 @@ function AuthNavigationGate() {
       <Stack.Screen
         name="create"
         options={{
-          presentation: 'formSheet',
-          sheetAllowedDetents: [0.68, 0.92],
-          sheetGrabberVisible: true,
-          sheetCornerRadius: 28,
-          headerShown: true,
-          title: 'Create',
-          headerShadowVisible: false,
-          headerStyle: { backgroundColor: palette.background },
-          headerTintColor: palette.text,
+          presentation: 'transparentModal',
+          animation: 'none',
+          headerShown: false,
+          contentStyle: { backgroundColor: 'transparent' },
         }}
       />
       <Stack.Screen

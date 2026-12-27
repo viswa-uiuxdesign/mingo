@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import { useRef } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { Radii, Shadows, Spacing, TouchTarget } from '@/constants/theme';
@@ -15,12 +16,16 @@ import { AppIcon } from './app-icon';
  */
 export function CreateActionButton({ floating = false }: { floating?: boolean }) {
   const theme = useTheme();
+  const lastPressRef = useRef(0);
 
   const handlePress = () => {
+    const now = Date.now();
+    if (now - lastPressRef.current < 350) return;
+    lastPressRef.current = now;
     if (Platform.OS !== 'web') {
       Haptics.selectionAsync().catch(() => {});
     }
-    router.push('/create');
+    router.navigate('/create');
   };
 
   if (floating) {

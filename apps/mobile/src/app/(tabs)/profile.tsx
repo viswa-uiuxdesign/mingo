@@ -149,7 +149,7 @@ export default function ProfileScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Plan with MinGo"
-          onPress={() => router.push('/create')}>
+          onPress={() => router.navigate('/create')}>
           <SurfaceCard elevated style={styles.hostCard}>
             <View style={styles.hostCopy}>
               <ThemedText variant="headline">Plan with MinGo</ThemedText>
