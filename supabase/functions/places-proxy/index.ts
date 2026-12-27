@@ -60,17 +60,6 @@ Deno.serve(async (req) => {
       });
     }
 
-    const apiKey = Deno.env.get('GOOGLE_PLACES_API_KEY');
-    if (!apiKey) {
-      return new Response(
-        JSON.stringify({ error: 'Google Places API key is not configured.', suggestions: [] }),
-        {
-          status: 503,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        }
-      );
-    }
-
     const body = await req.json().catch(() => ({}));
     const query = typeof body.query === 'string' ? body.query.trim().slice(0, 120) : '';
     const city = typeof body.city === 'string' ? body.city.trim().slice(0, 80) : '';
@@ -85,6 +74,63 @@ Deno.serve(async (req) => {
     const inputText = city && !query.toLowerCase().includes(city.toLowerCase())
       ? `${query}, ${city}`
       : query;
+
+    const apiKey = Deno.env.get('GOOGLE_PLACES_API_KEY');
+
+    // Free default ($0, no API key or billing card): OpenStreetMap Photon autocomplete.
+    // Automatically upgrades to Google Places API (New) whenever GOOGLE_PLACES_API_KEY is set.
+    if (!apiKey) {
+      const photonUrl = new URL('https://photon.komoot.io/api/');
+      photonUrl.searchParams.set('q', inputText);
+      photonUrl.searchParams.set('limit', '6');
+
+      const photonRes = await fetch(photonUrl.toString(), {
+        headers: { 'User-Agent': 'MinGoApp/1.0' },
+      });
+
+      if (!photonRes.ok) {
+        return new Response(
+          JSON.stringify({ error: `Free place search failed: ${photonRes.status}`, suggestions: [] }),
+          {
+            status: 502,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          }
+        );
+      }
+
+      const data = await photonRes.json();
+      const features = Array.isArray(data.features) ? data.features : [];
+      const suggestions: PlaceSuggestion[] = features.map(
+        (feature: Record<string, unknown>, idx: number) => {
+          const props = (feature.properties ?? {}) as Record<string, unknown>;
+          const geom = (feature.geometry ?? {}) as { coordinates?: number[] };
+          const coords = Array.isArray(geom.coordinates) ? geom.coordinates : [];
+          const name = String(props.name ?? props.street ?? query);
+          const locality =
+            (props.city as string | undefined) ??
+            (props.district as string | undefined) ??
+            (props.county as string | undefined) ??
+            (city || null);
+          const addressParts = [props.street, props.district, props.city, props.state, props.country]
+            .filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
+          const osmId = props.osm_id ? `osm:${String(props.osm_type ?? 'node')}:${String(props.osm_id)}` : `osm:${idx}:${name}`;
+
+          return {
+            placeId: osmId,
+            name,
+            address: Array.from(new Set(addressParts)).join(', ') || name,
+            city: locality,
+            lat: typeof coords[1] === 'number' ? coords[1] : null,
+            lng: typeof coords[0] === 'number' ? coords[0] : null,
+          };
+        }
+      );
+
+      return new Response(JSON.stringify({ provider: 'osm-photon', suggestions }), {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
 
     const googleRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST',
@@ -132,7 +178,7 @@ Deno.serve(async (req) => {
       };
     });
 
-    return new Response(JSON.stringify({ suggestions }), {
+    return new Response(JSON.stringify({ provider: 'google', suggestions }), {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
