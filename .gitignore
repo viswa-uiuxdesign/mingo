@@ -23,6 +23,9 @@ apps/mobile/android/
 out/
 apps/admin/next-env.d.ts
 
+# Supabase CLI temp files
+supabase/.temp/
+
 # Environment variables
 .env
 .env.local

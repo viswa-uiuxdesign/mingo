@@ -68,17 +68,29 @@ begin
     raise exception 'Storage buckets missing size/MIME limits: %', bad_buckets;
   end if;
 
-  -- 5. Atomic capacity locking check on join_or_approve_plan
+  -- 5. Atomic capacity locking check on join_or_request_plan & review_plan_participant
   select pg_get_functiondef(p.oid)
     into join_fn_def
   from pg_proc p
   join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public'
-    and p.proname = 'join_or_approve_plan'
+    and p.proname = 'join_or_request_plan'
   limit 1;
 
   if join_fn_def is null or join_fn_def not ilike '%FOR UPDATE%' then
-    raise exception 'join_or_approve_plan must lock the plan row with FOR UPDATE';
+    raise exception 'join_or_request_plan must lock the plan row with FOR UPDATE';
+  end if;
+
+  select pg_get_functiondef(p.oid)
+    into join_fn_def
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public'
+    and p.proname = 'review_plan_participant'
+  limit 1;
+
+  if join_fn_def is null or join_fn_def not ilike '%FOR UPDATE%' then
+    raise exception 'review_plan_participant must lock the plan row with FOR UPDATE';
   end if;
 
   -- 6. Admin audit logs must be RLS-protected and immutable (no client UPDATE/DELETE policies)
