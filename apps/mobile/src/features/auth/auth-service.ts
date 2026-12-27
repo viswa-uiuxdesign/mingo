@@ -1,5 +1,6 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as AuthSession from 'expo-auth-session';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
@@ -196,6 +197,34 @@ export async function completeOAuthFromUrl(
   }
 }
 
+function getOAuthRedirectUri(): string {
+  if (Platform.OS === 'web') {
+    return AuthSession.makeRedirectUri({ path: 'auth/callback' });
+  }
+
+  const linkingUri = typeof Constants.linkingUri === 'string' ? Constants.linkingUri : '';
+  const linkingMatch = linkingUri.match(/^(exps?):\/\/([^/?#]+)/);
+  if (linkingMatch) {
+    return `${linkingMatch[1]}://${linkingMatch[2]}/--/auth/callback`;
+  }
+
+  const isExpoGo =
+    Constants.executionEnvironment === ExecutionEnvironment.StoreClient ||
+    Constants.appOwnership === 'expo' ||
+    Boolean(Constants.expoGoConfig?.developer);
+
+  if (isExpoGo) {
+    const rawHost = Constants.expoConfig?.hostUri ?? '';
+    const hostWithoutScheme = rawHost.replace(/^[a-zA-Z0-9+.-]+:\/\//, '').replace(/\/+$/, '');
+    if (hostWithoutScheme) {
+      return `exp://${hostWithoutScheme}/--/auth/callback`;
+    }
+    return AuthSession.makeRedirectUri({ path: 'auth/callback' });
+  }
+
+  return AuthSession.makeRedirectUri({ scheme: 'mingo', path: 'auth/callback' });
+}
+
 export async function signInWithGoogle(): Promise<
   AuthActionResult<{ userId: string; email?: string | null; name?: string | null }>
 > {
@@ -211,9 +240,14 @@ export async function signInWithGoogle(): Promise<
   }
 
   try {
-    const redirectTo = AuthSession.makeRedirectUri({ scheme: 'mingo', path: 'auth/callback' });
+    const redirectTo = getOAuthRedirectUri();
     if (__DEV__) {
-      console.log('[MinGo Auth] redirectTo:', redirectTo);
+      console.log('[MinGo Auth] env:', {
+        executionEnvironment: Constants.executionEnvironment,
+        linkingUri: Constants.linkingUri,
+        hostUri: Constants.expoConfig?.hostUri,
+        redirectTo,
+      });
     }
 
     const { data, error } = await supabase.auth.signInWithOAuth({
