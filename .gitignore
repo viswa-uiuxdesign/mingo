@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+.pnp.*
+
+# Expo / React Native
+.expo/
+dist/
+web-build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+metro-cache/
+
+# Generated native folders (Continuous Native Generation)
+apps/mobile/ios/
+apps/mobile/android/
+
+# Next.js (Admin Panel)
+.next/
+out/
+apps/admin/next-env.d.ts
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Build / Logs
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+coverage/
+*.tsbuildinfo
+
+# OS / Editor
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db

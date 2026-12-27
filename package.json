@@ -1,0 +1,22 @@
+{
+  "name": "mingo",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "mobile": "npm run start --workspace=@mingo/mobile",
+    "mobile:ios": "npm run ios --workspace=@mingo/mobile",
+    "mobile:android": "npm run android --workspace=@mingo/mobile",
+    "mobile:web": "npm run web --workspace=@mingo/mobile",
+    "admin": "npm run dev --workspace=@mingo/admin",
+    "admin:build": "npm run build --workspace=@mingo/admin",
+    "admin:typecheck": "npm run typecheck --workspace=@mingo/admin",
+    "typecheck": "npm run typecheck --workspace=@mingo/shared && npm run typecheck --workspace=@mingo/mobile && npm run typecheck --workspace=@mingo/admin",
+    "lint": "npm run lint --workspace=@mingo/mobile",
+    "test:shared": "npm run test --workspace=@mingo/shared",
+    "test:quality": "node scripts/verify-step8.mjs"
+  }
+}

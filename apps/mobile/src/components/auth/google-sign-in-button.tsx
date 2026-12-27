@@ -1,0 +1,102 @@
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+
+import { ThemedText } from '@/components/themed-text';
+import { Radii, Spacing, TouchTarget } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+
+export interface GoogleSignInButtonProps {
+  onPress: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+}
+
+function GoogleLogoSvg({ size = 18 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+      />
+      <Path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+      />
+      <Path
+        fill="#FBBC05"
+        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+      />
+      <Path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+      />
+    </Svg>
+  );
+}
+
+/**
+ * Airbnb-style Google Sign-In button with authentic 4-color Google G mark,
+ * 1px crisp border, left-aligned glyph, and centered label.
+ */
+export function GoogleSignInButton({
+  onPress,
+  loading = false,
+  disabled = false,
+}: GoogleSignInButtonProps) {
+  const theme = useTheme();
+  const isDisabled = disabled || loading;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Continue with Google"
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
+      disabled={isDisabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        {
+          backgroundColor: theme.surfaceElevated,
+          borderColor: theme.text,
+          opacity: isDisabled ? 0.55 : pressed ? 0.85 : 1,
+        },
+      ]}>
+      {loading ? (
+        <ActivityIndicator size="small" color={theme.text} />
+      ) : (
+        <>
+          <View style={styles.iconSlot}>
+            <GoogleLogoSvg size={18} />
+          </View>
+          <ThemedText variant="subhead" style={styles.label}>
+            Continue with Google
+          </ThemedText>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    width: '100%',
+    height: TouchTarget.min + 6,
+    borderRadius: Radii.sm + 2,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.four,
+    position: 'relative',
+  },
+  iconSlot: {
+    position: 'absolute',
+    left: Spacing.four,
+    width: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  label: {
+    fontWeight: '600',
+  },
+});
