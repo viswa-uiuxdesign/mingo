@@ -28,10 +28,11 @@ function AuthNavigationGate() {
 
     const topSegment = segments[0];
     const inAuth = topSegment === '(auth)';
+    const inAuthCallback = topSegment === 'auth';
     const inOnboarding = topSegment === '(onboarding)';
 
     if (!isAuthenticated) {
-      if (!inAuth) {
+      if (!inAuth && !inAuthCallback) {
         router.replace('/(auth)/welcome');
       }
       return;
@@ -44,7 +45,7 @@ function AuthNavigationGate() {
       return;
     }
 
-    if (inAuth || inOnboarding) {
+    if (inAuth || inAuthCallback || inOnboarding) {
       router.replace('/(tabs)');
     }
   }, [hydrated, isAuthenticated, onboardingCompleted, segments]);
@@ -70,6 +71,7 @@ function AuthNavigationGate() {
       }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="(auth)" />
+      <Stack.Screen name="auth/callback" />
       <Stack.Screen name="(onboarding)" />
       <Stack.Screen
         name="create"

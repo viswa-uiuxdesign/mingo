@@ -1,6 +1,7 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as AuthSession from 'expo-auth-session';
 import * as Crypto from 'expo-crypto';
+import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
@@ -107,6 +108,94 @@ export async function verifyOtpCode(
   }
 }
 
+function extractAuthParams(rawUrl: string): {
+  code: string | null;
+  accessToken: string | null;
+  refreshToken: string | null;
+  error: string | null;
+} {
+  const parsed = new URL(rawUrl);
+  const hashRaw = parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash;
+  const hashParams = new URLSearchParams(hashRaw);
+
+  return {
+    code: parsed.searchParams.get('code') ?? hashParams.get('code'),
+    accessToken: hashParams.get('access_token'),
+    refreshToken: hashParams.get('refresh_token'),
+    error:
+      parsed.searchParams.get('error_description') ??
+      hashParams.get('error_description') ??
+      parsed.searchParams.get('error') ??
+      hashParams.get('error'),
+  };
+}
+
+export async function completeOAuthFromUrl(
+  rawUrl: string
+): Promise<AuthActionResult<{ userId: string; email?: string | null; name?: string | null }>> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'Supabase is not configured.' };
+  }
+
+  try {
+    const params = extractAuthParams(rawUrl);
+    if (params.error) {
+      return { ok: false, error: params.error };
+    }
+
+    let user = null;
+
+    if (params.code) {
+      const sessionRes = await supabase.auth.exchangeCodeForSession(params.code);
+      if (sessionRes.error || !sessionRes.data.user) {
+        // Fallback in case the callback route already exchanged the single-use code.
+        const existing = await supabase.auth.getSession();
+        if (existing.data.session?.user) {
+          user = existing.data.session.user;
+        } else {
+          return {
+            ok: false,
+            error: sessionRes.error?.message ?? 'Could not complete Google Sign-In.',
+          };
+        }
+      } else {
+        user = sessionRes.data.user;
+      }
+    } else if (params.accessToken && params.refreshToken) {
+      const sessionRes = await supabase.auth.setSession({
+        access_token: params.accessToken,
+        refresh_token: params.refreshToken,
+      });
+      if (sessionRes.error || !sessionRes.data.user) {
+        return {
+          ok: false,
+          error: sessionRes.error?.message ?? 'Could not restore Google session.',
+        };
+      }
+      user = sessionRes.data.user;
+    } else {
+      return { ok: false, error: 'Missing authorization code from Google.' };
+    }
+
+    return {
+      ok: true,
+      data: {
+        userId: user.id,
+        email: user.email,
+        name:
+          (user.user_metadata?.full_name as string | undefined) ??
+          (user.user_metadata?.name as string | undefined) ??
+          null,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Google Sign-In failed.',
+    };
+  }
+}
+
 export async function signInWithGoogle(): Promise<
   AuthActionResult<{ userId: string; email?: string | null; name?: string | null }>
 > {
@@ -123,6 +212,10 @@ export async function signInWithGoogle(): Promise<
 
   try {
     const redirectTo = AuthSession.makeRedirectUri({ scheme: 'mingo', path: 'auth/callback' });
+    if (__DEV__) {
+      console.log('[MinGo Auth] redirectTo:', redirectTo);
+    }
+
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -135,36 +228,67 @@ export async function signInWithGoogle(): Promise<
       return { ok: false, error: error?.message ?? 'Could not start Google Sign-In.' };
     }
 
-    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-    if (result.type !== 'success' || !result.url) {
+    // Race WebBrowser.openAuthSessionAsync against Linking URL events so Expo Go
+    // cannot hang indefinitely if the OS delivers the redirect through Linking instead.
+    const callbackUrl = await new Promise<string | null>((resolve) => {
+      let settled = false;
+      const linkingSub = Linking.addEventListener('url', ({ url }) => {
+        if (
+          url &&
+          (url.includes('auth/callback') || url.includes('code=') || url.includes('access_token='))
+        ) {
+          if (__DEV__) {
+            console.log('[MinGo Auth] caught callback via Linking');
+          }
+          if (Platform.OS !== 'web') {
+            WebBrowser.dismissBrowser().catch(() => {});
+          }
+          finish(url);
+        }
+      });
+
+      const finish = (url: string | null) => {
+        if (settled) return;
+        settled = true;
+        linkingSub.remove();
+        resolve(url);
+      };
+
+      WebBrowser.openAuthSessionAsync(data.url, redirectTo)
+        .then((result) => {
+          if (__DEV__) {
+            console.log('[MinGo Auth] openAuthSessionAsync result:', result.type);
+          }
+          if (result.type === 'success' && result.url) {
+            finish(result.url);
+          } else {
+            finish(null);
+          }
+        })
+        .catch(() => finish(null));
+    });
+
+    if (!callbackUrl) {
+      // One last check in case auth/callback route completed the session while dismissing.
+      const existing = await supabase.auth.getSession();
+      if (existing.data.session?.user) {
+        const user = existing.data.session.user;
+        return {
+          ok: true,
+          data: {
+            userId: user.id,
+            email: user.email,
+            name:
+              (user.user_metadata?.full_name as string | undefined) ??
+              (user.user_metadata?.name as string | undefined) ??
+              null,
+          },
+        };
+      }
       return { ok: false, error: 'Google Sign-In was cancelled.' };
     }
 
-    const parsed = new URL(result.url);
-    const code = parsed.searchParams.get('code');
-    if (!code) {
-      return { ok: false, error: 'Missing authorization code from Google.' };
-    }
-
-    const sessionRes = await supabase.auth.exchangeCodeForSession(code);
-    if (sessionRes.error || !sessionRes.data.user) {
-      return {
-        ok: false,
-        error: sessionRes.error?.message ?? 'Could not complete Google Sign-In.',
-      };
-    }
-
-    return {
-      ok: true,
-      data: {
-        userId: sessionRes.data.user.id,
-        email: sessionRes.data.user.email,
-        name:
-          (sessionRes.data.user.user_metadata?.full_name as string | undefined) ??
-          (sessionRes.data.user.user_metadata?.name as string | undefined) ??
-          null,
-      },
-    };
+    return await completeOAuthFromUrl(callbackUrl);
   } catch (err) {
     return {
       ok: false,
